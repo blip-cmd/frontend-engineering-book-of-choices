@@ -1,0 +1,10 @@
+{
+  "_about": "Recipe dependencies kept a major behind npm on purpose. Key: '<recipe>/<package>'. The weekly freshness report lists these as held instead of asking for an upgrade. A hold lapses on its own once the latest release of 'blocked_by' declares a peerDependencies range for the package that admits the new major; delete the entry after upgrading.",
+  "holds": {
+    "content_first_astro/typescript": {
+      "blocked_by": "@astrojs/check",
+      "reason": "@astrojs/check 0.9.12 peer range is ^5.0.0 || ^6.0.0, and `astro check` exits with 'does not currently support TypeScript 7.0' (tested 2026-12-07 with typescript 7.0.2)",
+      "added": "2026-12-07"
+    }
+  }
+}

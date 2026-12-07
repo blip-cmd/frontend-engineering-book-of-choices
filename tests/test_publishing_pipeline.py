@@ -158,5 +158,34 @@ class TestContentStandards(unittest.TestCase):
         self.assertEqual(errors, [])
 
 
+class TestFreshnessRecipeHolds(unittest.TestCase):
+    def test_range_admits_major(self):
+        from pipelines.scripts.freshness_report import range_admits_major
+        self.assertTrue(range_admits_major("^5.0.0 || ^6.0.0", "6"))
+        self.assertFalse(range_admits_major("^5.0.0 || ^6.0.0", "7"))
+        self.assertTrue(range_admits_major(">=5", "7"))
+        self.assertFalse(range_admits_major(">=5 <7", "7"))
+        self.assertTrue(range_admits_major("*", "7"))
+
+    def test_hold_applies_until_blocker_admits_new_major(self):
+        from pipelines.scripts.freshness_report import check_recipes
+        holds = {"content_first_astro/typescript": {"blocked_by": "@astrojs/check", "reason": "peer range"}}
+
+        def registry(check_peer):
+            def fetch(name):
+                if name == "@astrojs/check":
+                    return {"version": "0.9.12", "peerDependencies": {"typescript": check_peer}}
+                return {"version": "7.0.2" if name == "typescript" else "999.0.0"}
+            return fetch
+
+        behind, held = check_recipes(fetch=registry("^5.0.0 || ^6.0.0"), holds=holds)
+        self.assertIn(("content_first_astro", "typescript"), [(r[0], r[1]) for r in held])
+        self.assertNotIn(("content_first_astro", "typescript"), [(r[0], r[1]) for r in behind])
+
+        behind, held = check_recipes(fetch=registry("^6.0.0 || ^7.0.0"), holds=holds)
+        self.assertIn(("content_first_astro", "typescript"), [(r[0], r[1]) for r in behind])
+        self.assertEqual([r for r in held if r[1] == "typescript"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

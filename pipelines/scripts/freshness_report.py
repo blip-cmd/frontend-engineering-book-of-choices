@@ -8,6 +8,9 @@ Weekly freshness report (see docs/WORKFLOW.md). Checks, without changing anythin
   2. Overdue pages: verified pages whose review_by month has passed.
   3. Broken links: external links in the book, essays and project docs.
   4. Recipes: dependencies in recipes/*/package.json a major version behind npm.
+     Dependencies held back on purpose (pipelines/config/recipe_holds.json) are listed
+     separately with their reason. A hold lapses once the latest release of its
+     blocking package declares a peer range that admits the new major.
 
 Writes a Markdown report to stdout (or --output FILE). Exit code is always 0;
 the report is meant to be read by people and by the agent review job.
@@ -31,6 +34,7 @@ except ImportError:  # run directly as a script
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 WATCH = REPO_ROOT / "pipelines" / "config" / "version_watch.json"
+HOLDS = REPO_ROOT / "pipelines" / "config" / "recipe_holds.json"
 LINK = re.compile(r"\]\((https?://[^)\s]+)\)|<(https?://[^>\s]+)>")
 DOC_FILES = ["README.md", "CONTRIBUTING.md", "CONTENT_STANDARDS.md", "ROADMAP.md", "library/reading_list.md"]
 # Sites that refuse or drop automated requests: failures there are "unverifiable", not "broken".
@@ -38,11 +42,45 @@ BOT_HOSTILE = ("npmjs.com", "www.npmjs.com", "oreilly.com", "www.oreilly.com", "
 UA = "Mozilla/5.0 (compatible; book-of-choices-freshness/1.0; +https://github.com/blip-cmd/frontend-engineering-book-of-choices)"
 
 
-def npm_latest(package):
+def npm_manifest(package):
+    """The registry manifest of the package's `latest` dist-tag."""
     url = f"https://registry.npmjs.org/{package.replace('/', '%2F')}/latest"
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=20) as resp:
-        return json.load(resp)["version"]
+        return json.load(resp)
+
+
+def npm_latest(package):
+    return npm_manifest(package)["version"]
+
+
+def range_admits_major(spec, major):
+    """Rough check that an npm range such as `^5.0.0 || ^6.0.0` or `>=5` admits a major.
+
+    Each `||` branch counts by its first number: an open lower bound (`>=N` or `>N`
+    with no upper bound) admits every major from N up; anything else admits N only.
+    """
+    major = int(major.split(".")[0])
+    for branch in spec.split("||"):
+        branch = branch.strip()
+        m = re.search(r"\d+", branch)
+        if not m:
+            if branch in ("*", "x", ""):
+                return True
+            continue
+        low = int(m.group(0))
+        if branch.startswith(">") and "<" not in branch:
+            if major >= low:
+                return True
+        elif major == low:
+            return True
+    return False
+
+
+def load_holds():
+    if not HOLDS.exists():
+        return {}
+    return json.loads(HOLDS.read_text(encoding="utf-8")).get("holds", {})
 
 
 def major_of(version):
@@ -77,8 +115,13 @@ def check_versions(texts):
     return rows, errors
 
 
-def check_recipes():
-    """(recipe, package, declared range, latest) for recipe dependencies a major behind npm."""
+def check_recipes(fetch=npm_manifest, holds=None):
+    """Recipe dependencies a major behind npm, split into (behind, held).
+
+    behind: (recipe, package, declared range, latest) rows to upgrade.
+    held:   (recipe, package, declared range, latest, reason) rows kept back on purpose.
+    """
+    holds = load_holds() if holds is None else holds
     wanted = []
     for pkg_json in sorted((REPO_ROOT / "recipes").glob("*/package.json")):
         data = json.loads(pkg_json.read_text(encoding="utf-8"))
@@ -91,14 +134,28 @@ def check_recipes():
     def one(item):
         recipe, name, spec, declared = item
         try:
-            latest = npm_latest(name)
+            latest = fetch(name)["version"]
         except Exception:
             return None
         declared_major = declared if declared.startswith("0.") else declared.split(".")[0]
-        return (recipe, name, spec, latest) if major_of(latest) != declared_major else None
+        if major_of(latest) == declared_major:
+            return None
+        hold = holds.get(f"{recipe}/{name}")
+        if hold:
+            try:
+                peer = fetch(hold["blocked_by"]).get("peerDependencies", {}).get(name, "")
+            except Exception:
+                peer = ""
+            if not peer or not range_admits_major(peer, major_of(latest)):
+                return ("held", (recipe, name, spec, latest, hold["reason"]))
+        return ("behind", (recipe, name, spec, latest))
 
+    behind, held = [], []
     with ThreadPoolExecutor(max_workers=8) as pool:
-        return [row for row in pool.map(one, wanted) if row]
+        for row in pool.map(one, wanted):
+            if row:
+                (behind if row[0] == "behind" else held).append(row[1])
+    return behind, held
 
 
 def check_overdue(texts, today):
@@ -158,7 +215,7 @@ def check_links(texts):
     return len(links), broken, unverifiable
 
 
-def render(today, versions, version_errors, overdue, link_total, broken, unverifiable, texts, recipes_behind=()):
+def render(today, versions, version_errors, overdue, link_total, broken, unverifiable, texts, recipes_behind=(), recipes_held=()):
     statuses = {}
     for text in texts.values():
         s = split_front_matter(text)[0].get("status", "missing")
@@ -186,7 +243,12 @@ def render(today, versions, version_errors, overdue, link_total, broken, unverif
         out += [f"| `{r}` | `{n}` | {spec} | {latest} |" for r, n, spec, latest in recipes_behind]
         out += ["", "Upgrade the recipe, run `npm install`, its type check and `npm run build`, and commit the lockfile."]
     else:
-        out.append("All recipe dependencies are on the latest major.")
+        out.append("All recipe dependencies are on the latest major" + (", apart from the holds below." if recipes_held else "."))
+    if recipes_held:
+        out += ["", "Held back on purpose (`pipelines/config/recipe_holds.json`); no action until the blocker allows it:", "",
+                "| Recipe | Package | Declared | Latest | Why |", "| :--- | :--- | :--- | :--- | :--- |"]
+        cell = lambda text: text.replace("|", "\\|")
+        out += [f"| `{r}` | `{n}` | {cell(spec)} | {latest} | {cell(why)} |" for r, n, spec, latest, why in recipes_held]
 
     out += ["", f"## Links ({link_total} checked)", ""]
     if broken:
@@ -211,8 +273,9 @@ def main():
     versions, version_errors = check_versions(texts)
     overdue = check_overdue(texts, today)
     link_total, broken, unverifiable = (0, [], []) if args.skip_links else check_links(texts)
-    recipes_behind = check_recipes()
-    report = render(today, versions, version_errors, overdue, link_total, broken, unverifiable, texts, recipes_behind)
+    recipes_behind, recipes_held = check_recipes()
+    report = render(today, versions, version_errors, overdue, link_total, broken, unverifiable, texts,
+                    recipes_behind, recipes_held)
     if args.output:
         Path(args.output).write_text(report, encoding="utf-8")
     else:

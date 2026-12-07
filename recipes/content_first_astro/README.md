@@ -27,7 +27,7 @@ npm run preview  # serve dist/ locally
 
 ## Versions
 
-Built and checked on 2026-11-22 with astro 7.4.13, @astrojs/preact 6.1.6, preact 11.2.0, tailwindcss 4.3.5, @tailwindcss/vite 4.3.5, @astrojs/check 0.9.12 and typescript 6.0.3 on Node.js 24.18.1. TypeScript stays on 6 because @astrojs/check 0.9.12 declares a peer range of `^5.0.0 || ^6.0.0`.
+Built and checked on 2026-11-22 with astro 7.4.13, @astrojs/preact 6.1.6, preact 11.2.0, tailwindcss 4.3.5, @tailwindcss/vite 4.3.5, @astrojs/check 0.9.12 and typescript 6.0.3 on Node.js 24.18.1. TypeScript stays on 6 because @astrojs/check 0.9.12 declares a peer range of `^5.0.0 || ^6.0.0`. Tested on 2026-12-07 with typescript 7.0.2: `astro check` stops with "does not currently support TypeScript 7.0". The hold is recorded in `pipelines/config/recipe_holds.json`, so the weekly freshness report lists it as held and flags it again once @astrojs/check admits TypeScript 7.
 
 ## License
 
