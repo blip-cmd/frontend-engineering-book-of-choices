@@ -187,5 +187,17 @@ class TestFreshnessRecipeHolds(unittest.TestCase):
         self.assertEqual([r for r in held if r[1] == "typescript"], [])
 
 
+class TestFreshnessLinks(unittest.TestCase):
+    def test_bot_hostile_failures_are_unverifiable_not_broken(self):
+        from unittest import mock
+        from pipelines.scripts import freshness_report
+        texts = {"book/x.md": "[a](https://www.sec.gov/doc.htm) [b](https://example.org/gone)"}
+        with mock.patch.object(freshness_report, "probe", return_value=403), mock.patch.object(freshness_report, "DOC_FILES", []):
+            total, broken, unverifiable = freshness_report.check_links(texts)
+        self.assertEqual(total, 2)
+        self.assertEqual([b[0] for b in broken], ["https://example.org/gone"])
+        self.assertEqual([u[0] for u in unverifiable], ["https://www.sec.gov/doc.htm"])
+
+
 if __name__ == "__main__":
     unittest.main()

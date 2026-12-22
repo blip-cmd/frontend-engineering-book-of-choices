@@ -38,7 +38,8 @@ HOLDS = REPO_ROOT / "pipelines" / "config" / "recipe_holds.json"
 LINK = re.compile(r"\]\((https?://[^)\s]+)\)|<(https?://[^>\s]+)>")
 DOC_FILES = ["README.md", "CONTRIBUTING.md", "CONTENT_STANDARDS.md", "ROADMAP.md", "library/reading_list.md"]
 # Sites that refuse or drop automated requests: failures there are "unverifiable", not "broken".
-BOT_HOSTILE = ("npmjs.com", "www.npmjs.com", "oreilly.com", "www.oreilly.com", "medium.com", "x.com", "twitter.com", "linkedin.com")
+# sec.gov answers 403 to any User-Agent without a contact email (SEC fair access policy).
+BOT_HOSTILE = ("npmjs.com", "www.npmjs.com", "oreilly.com", "www.oreilly.com", "medium.com", "x.com", "twitter.com", "linkedin.com", "sec.gov", "www.sec.gov")
 UA = "Mozilla/5.0 (compatible; book-of-choices-freshness/1.0; +https://github.com/blip-cmd/frontend-engineering-book-of-choices)"
 
 
