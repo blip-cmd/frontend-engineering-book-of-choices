@@ -21,7 +21,7 @@ Everything below runs on its own. Times are UTC.
 
 1. Read the freshness issue.
 2. Look at any pull request labelled `needs-attention`.
-3. If you have time, pick and post one draft from [`outreach/`](../outreach/), then tell the agent so it updates the log.
+3. If you have time, pick and post one draft from the maintainer's private publicity repository, and log it there.
 
 ---
 
@@ -113,4 +113,4 @@ A page is done for now when:
 2. its ledger in `reviews/` records both passes;
 3. CI passes with no warnings for that page;
 4. it is listed in [`reviews/README.md`](../reviews/README.md);
-5. an outreach draft exists for it in [`outreach/`](../outreach/).
+5. an outreach draft exists for it in the maintainer's private publicity repository.
